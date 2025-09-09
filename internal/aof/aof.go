@@ -1,13 +1,16 @@
-package main
+package aof
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"go-redis-server/internal/resp"
 )
 
 type Aof struct {
@@ -58,7 +61,7 @@ func (aof *Aof) Close() error {
 	return aof.file.Close()
 }
 
-func (aof *Aof) Write(value Value) error {
+func (aof *Aof) Write(value resp.Value) error {
 	aof.mu.Lock()
 
 	defer aof.mu.Unlock()
@@ -72,23 +75,23 @@ func (aof *Aof) Write(value Value) error {
 	return nil
 }
 
-func (aof *Aof) Read(callback func(value Value)) error {
+func (aof *Aof) Read(fn func(value resp.Value)) error {
 	aof.mu.Lock()
 	defer aof.mu.Unlock()
 
-	resp := NewResp(aof.file)
+	respReader := resp.NewResp(aof.file)
 
 	for {
-		value, err := resp.Read()
-		fmt.Println(value)
+		value, err := respReader.Read()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
 
-		if err == nil {
-			callback(value)
+			return err
 		}
 
-		if err == io.EOF {
-			break
-		}
+		fn(value)
 	}
 
 	return nil
